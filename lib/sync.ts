@@ -236,7 +236,7 @@ export async function syncApollo(db: ReturnType<typeof adminDb>, opts: { startPa
   if (!apiKey) return { ok: false as const, error: 'APOLLO_API_KEY not set' }
 
   const started = Date.now()
-  let page = Math.max(1, opts.startPage ?? 1), totalPages = page, total = 0, imported = 0, errors = 0
+  let page = Math.max(1, opts.startPage ?? 1), totalPages = page, total = 0, imported = 0, errors = 0, unchanged = 0
   let firstError: string | null = null
 
   while (page <= totalPages && Date.now() - started < budgetMs) {
@@ -256,8 +256,9 @@ export async function syncApollo(db: ReturnType<typeof adminDb>, opts: { startPa
     if (contacts.length === 0) break
 
     const ids = contacts.map(c => c.id)
-    const { data: have } = await db.from('leads').select('apollo_id, tags').in('apollo_id', ids)
+    const { data: have } = await db.from('leads').select('apollo_id, tags, first_name, last_name, email, phone, company, title').in('apollo_id', ids)
     const haveTags = new Map((have || []).map(r => [r.apollo_id, (r.tags || []) as string[]]))
+    const haveRow = new Map((have || []).map(r => [r.apollo_id, r as Row]))
 
     const rows = contacts.map(c => {
       const inSeq = (c.emailer_campaign_ids || c.contact_campaign_statuses || []).length > 0
@@ -276,8 +277,18 @@ export async function syncApollo(db: ReturnType<typeof adminDb>, opts: { startPa
       if (!haveTags.has(c.id) && c.created_at) row.created_at = c.created_at
       return row
     })
+    // Only write contacts that are new or actually changed. Rewriting unchanged rows fired thousands of
+    // realtime events, every open CRM tab re-downloaded all leads on each one, and the database fell over (2026-12-01).
+    const same = (a: unknown, b: unknown) => (a ?? null) === (b ?? null)
+    const changed = rows.filter(r => {
+      const o = haveRow.get(r.apollo_id)
+      if (!o) return true
+      return !(['first_name', 'last_name', 'email', 'phone', 'company', 'title'] as const).every(k => same(r[k], o[k]))
+        || JSON.stringify([...(r.tags || [])].sort()) !== JSON.stringify([...((o.tags || []) as string[])].sort())
+    })
+    unchanged += rows.length - changed.length
     // Two shapes (with / without created_at) can't share one upsert payload.
-    for (const group of [rows.filter(r => r.created_at), rows.filter(r => !r.created_at)]) {
+    for (const group of [changed.filter(r => r.created_at), changed.filter(r => !r.created_at)]) {
       if (!group.length) continue
       const { error } = await db.from('leads').upsert(group, { onConflict: 'apollo_id' })
       if (error) { errors += group.length; firstError ??= error.message } else imported += group.length
@@ -286,7 +297,7 @@ export async function syncApollo(db: ReturnType<typeof adminDb>, opts: { startPa
   }
   // Newest contacts come first, so even a partial run picks up everything recent.
   const complete = page > totalPages
-  return { ok: true as const, imported, total, errors, firstError, complete, nextPage: complete ? null : page, totalPages }
+  return { ok: true as const, imported, unchanged, total, errors, firstError, complete, nextPage: complete ? null : page, totalPages }
 }
 
 // ── Apollo → Revscale attribution ────────────────────────────────────────────

@@ -52,6 +52,20 @@ export function ChannelPill({ lead }: { lead: Lead }) {
 }
 
 /** One shared, realtime-refreshed copy of every lead, plus optimistic updates. */
+/**
+ * Coalesce realtime events: refresh once, 3 s after the last change in a burst (at most every 20 s while a
+ * burst keeps going). A bulk sync can change thousands of rows; refreshing on every event overloaded the database.
+ */
+const pending = new Map<string, { t: ReturnType<typeof setTimeout> | null; first: number }>()
+export function refreshSoon(qc: ReturnType<typeof useQueryClient>, key: string[]) {
+  const k = key.join('/')
+  const p = pending.get(k) || { t: null, first: Date.now() }
+  if (p.t) clearTimeout(p.t)
+  const wait = Date.now() - p.first > 20_000 ? 0 : 3_000
+  p.t = setTimeout(() => { pending.delete(k); qc.invalidateQueries({ queryKey: key }) }, wait)
+  pending.set(k, p)
+}
+
 export function useLeads() {
   const supabase = useMemo(() => createClient(), [])
   const qc = useQueryClient()
@@ -59,7 +73,7 @@ export function useLeads() {
 
   useEffect(() => {
     const ch = supabase.channel(`leads-rt-${Math.random().toString(36).slice(2)}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'leads' }, () => qc.invalidateQueries({ queryKey: ['leads'] }))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'leads' }, () => refreshSoon(qc, ['leads']))
       .subscribe()
     return () => { supabase.removeChannel(ch) }
   }, [supabase, qc])
@@ -112,7 +126,7 @@ export function useFollowUps(leads: Lead[]) {
 
   useEffect(() => {
     const ch = supabase.channel(`touches-rt-${Math.random().toString(36).slice(2)}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activities' }, () => qc.invalidateQueries({ queryKey: ['touches'] }))
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activities' }, () => refreshSoon(qc, ['touches']))
       .subscribe()
     return () => { supabase.removeChannel(ch) }
   }, [supabase, qc])

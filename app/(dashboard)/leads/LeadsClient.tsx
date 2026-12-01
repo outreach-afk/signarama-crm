@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { OwnerChip, requestClose, useTeam } from '@/components/LeadBits'
+import { OwnerChip, refreshSoon, requestClose, useTeam } from '@/components/LeadBits'
 import type { Lead, Stage } from '@/types/database'
 import {
   CHANNELS, TAG_IN_SEQUENCE, apolloMatch, fetchAllLeads, fullName, leadChannel,
@@ -102,7 +102,7 @@ export default function LeadsClient() {
 
   useEffect(() => {
     const ch = supabase.channel('leads-list-rt')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'leads' }, () => qc.invalidateQueries({ queryKey: ['leads'] }))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'leads' }, () => refreshSoon(qc, ['leads']))
       .subscribe()
     return () => { supabase.removeChannel(ch) }
   }, [supabase, qc])

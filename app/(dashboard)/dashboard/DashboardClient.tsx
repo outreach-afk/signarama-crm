@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useState, useCallback, useRef } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { refreshSoon } from '@/components/LeadBits'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import type { Lead } from '@/types/database'
@@ -211,12 +212,13 @@ export default function DashboardClient() {
     refetchInterval: 60_000,
   })
 
+  const qcDash = useQueryClient()
   useEffect(() => {
-    const ch = supabase.channel('leads-rt')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'leads' }, () => refetch())
+    const ch = supabase.channel(`leads-rt-dash-${Math.random().toString(36).slice(2)}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'leads' }, () => refreshSoon(qcDash, ['leads']))
       .subscribe()
     return () => { supabase.removeChannel(ch) }
-  }, [supabase, refetch])
+  }, [supabase, qcDash])
 
   const [syncing, setSyncing] = useState<string | null>(null)
   const [syncMsg, setSyncMsg] = useState('')
