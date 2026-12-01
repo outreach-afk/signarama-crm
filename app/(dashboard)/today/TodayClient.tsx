@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { createClient } from '@/lib/supabase/client'
 import Link from 'next/link'
@@ -12,8 +12,24 @@ import {
   CALL_OUTCOMES, ChannelPill, DUE_COLOR, LogTouch, OwnerChip, Pill, SizePills, card, dueText, h1, hasTag, requestClose, requestHandoff, sub, useFollowUps, useLeads, useRouting, useTeam,
 } from '@/components/LeadBits'
 import { sizeOf } from '@/lib/opportunity'
+import FocusMode, { DAILY_GOAL } from '@/components/FocusMode'
 
 const DAY = 86_400_000
+
+/** "F" on the Today page opens focus mode. */
+function FocusKey({ onOpen }: { onOpen: () => void }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      if (e.key.toLowerCase() !== 'f' || e.metaKey || e.ctrlKey || e.altKey) return
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
+      if (document.querySelector('.palette')) return
+      onOpen()
+    }
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
+  })
+  return null
+}
 const isToday = (iso: string | null) => !!iso && new Date(iso).toDateString() === new Date().toDateString()
 /** Touched today = done for today. The next step shows up again on its own day. */
 const doneToday = (f: FollowUp) => isToday(f.lastTouchAt)
@@ -28,7 +44,8 @@ function lastLine(f: FollowUp) {
 
 export default function TodayClient() {
   const { leads, isLoading, setStage, patch } = useLeads()
-  const { followUps, logTouch } = useFollowUps(leads)
+  const { followUps, logTouch, acts } = useFollowUps(leads)
+  const [focus, setFocus] = useState(false)
   const [openScript, setOpenScript] = useState<string | null>(null)
   const [showSoon, setShowSoon] = useState(false)
   const [limit, setLimit] = useState(30)
@@ -164,8 +181,14 @@ export default function TodayClient() {
   }
 
   const overdue = now.filter(x => x.f.state === 'overdue').length
+  const touchesToday = acts.filter(a => a.user_id === team.me && ['call', 'email', 'sms'].includes(a.type) && new Date(a.created_at).toDateString() === new Date().toDateString()).length
   return (
     <div style={{ padding: 32, maxWidth: 1180 }}>
+      <FocusKey onOpen={() => { if (now.length && !team.viewOnly) setFocus(true) }} />
+      {focus && (
+        <FocusMode items={now} touchesToday={touchesToday} onClose={() => setFocus(false)}
+          onLog={(l, type, outcome) => logTouch(l, type, outcome)} onLater={(l, f) => snooze(l, 1, f)} />
+      )}
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', alignItems: 'flex-start', marginBottom: 20 }}>
         <div>
           <h1 style={h1}>Today</h1>
@@ -185,6 +208,14 @@ export default function TodayClient() {
               </button>
             ))}
           </span>
+          <span title="Calls, emails and texts you logged today" style={{ fontSize: 12.5, color: touchesToday >= DAILY_GOAL ? '#34D399' : 'var(--text-secondary)', fontVariantNumeric: 'tabular-nums' }}>
+            <b style={{ color: 'var(--text)' }}>{touchesToday}/{DAILY_GOAL}</b> today{touchesToday >= DAILY_GOAL ? ' ✓' : ''}
+          </span>
+          {now.length > 0 && !team.viewOnly && (
+            <button onClick={() => setFocus(true)} title="Work the list one lead at a time (F)" style={{ ...btn('#3B82F6'), padding: '9px 14px', fontSize: 13, cursor: 'pointer', background: 'var(--primary)', color: '#fff' }}>
+              ▶ Focus mode <span style={{ opacity: 0.75, fontSize: 11 }}>F</span>
+            </button>
+          )}
           <Link href="/playbook" style={{ ...btn('#F59E0B'), padding: '9px 14px', fontSize: 13 }}>Follow-up playbook</Link>
         </div>
       </div>

@@ -128,7 +128,7 @@ export function useFollowUps(leads: Lead[]) {
   /** Record a touch made outside the CRM (a phone call, an email from Gmail, a text from a mobile). */
   async function logTouch(lead: Lead, type: TouchType, outcome: string, note?: string) {
     const body = [`${type === 'call' ? 'Call' : type === 'email' ? 'Email' : 'SMS'} — ${outcome}`, note].filter(Boolean).join('. ')
-    qc.setQueryData<TouchLike[]>(['touches'], old => [...(old || []), { lead_id: lead.id, type, created_at: new Date().toISOString(), outcome }])
+    qc.setQueryData<TouchLike[]>(['touches'], old => [...(old || []), { lead_id: lead.id, type, created_at: new Date().toISOString(), outcome, user_id: team.me } as TouchLike])
     const { error } = await supabase.from('activities').insert([{ lead_id: lead.id, type, body, outcome }] as never)
     if (error) { qc.invalidateQueries({ queryKey: ['touches'] }); return false }
     qc.invalidateQueries({ queryKey: ['activities', lead.id] })
