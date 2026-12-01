@@ -86,7 +86,7 @@ export type FollowUp = {
 export function cadenceFor(l: LeadLike): Cadence | null {
   if (['won', 'completed', 'lost', 'unqualified'].includes(l.stage)) return null
   if (l.stage === 'quoted' || l.stage === 'negotiating') return CADENCES.quoted
-  if (l.source_subtype === 'inquiry') return CADENCES.inquiry
+  if (l.source_subtype === 'inquiry' || l.source === 'walk_in' || l.source_subtype === 'phone_call') return CADENCES.inquiry
   if (l.source_subtype === 'web_pixel') return CADENCES.web_pixel
   if (l.stage === 'contacted') return CADENCES.default
   return null // cold leads are worked in Apollo / Revscale, not here

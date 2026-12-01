@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -49,11 +50,16 @@ const VIEWS: Record<View, { title: string; blurb: string; tabs: Tab[] }> = {
   },
 }
 
+const OPTION_LABEL: Record<string, string> = {
+  walk_in: 'Walk-in', phone_call: 'Phone call', referral: 'Referral', website: 'Website', apollo: 'Apollo', revscale: 'Revscale', other: 'Other',
+  new: 'New', contacted: 'Contacted', quoted: 'Quoted', negotiating: 'Negotiating', won: 'Won', completed: 'Completed',
+}
+
 const EMPTY_FORM = {
   first_name: '', last_name: '', email: '', phone: '',
   company: '', title: '', stage: 'new' as Stage,
   deal_value: '', next_step: '', next_step_due: '',
-  notes: '', source: 'other', project_type: '',
+  notes: '', source: 'walk_in', project_type: '',
 }
 
 function Pill({ color, children, title }: { color: string; children: React.ReactNode; title?: string }) {
@@ -157,6 +163,9 @@ export default function LeadsClient() {
     setSaving(true); setError('')
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const payload: any = { ...form, deal_value: form.deal_value ? Number(form.deal_value) : null, next_step_due: form.next_step_due || null }
+    if (!payload.first_name && !payload.last_name && !payload.company && !payload.phone && !payload.email) { setError('Add at least a name, company, phone or email.'); setSaving(false); return }
+    if (payload.source === 'phone_call') { payload.source = 'other'; payload.source_subtype = 'phone_call' }
+    if (team.me) payload.assigned_to = team.me // the person who logs a walk-in or call owns it
     const { error } = await supabase.from('leads').insert([payload] as never)
     if (error) { setError(error.message); setSaving(false) }
     else {
@@ -172,7 +181,7 @@ export default function LeadsClient() {
       {opts ? (
         <select value={form[key]} onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))}
           style={{ padding: '8px 10px', background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 7, color: 'var(--text)', fontSize: 13, outline: 'none' }}>
-          {opts.map(o => <option key={o} value={o}>{o}</option>)}
+          {opts.map(o => <option key={o} value={o}>{OPTION_LABEL[o] || o}</option>)}
         </select>
       ) : (
         <input type={type} value={form[key] as string}
@@ -346,7 +355,7 @@ export default function LeadsClient() {
       </div>
 
       {/* Add Lead Modal */}
-      {showModal && (
+      {showModal && typeof document !== 'undefined' && createPortal(
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 999 }}
           onClick={() => setShowModal(false)}>
           <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 16, padding: '28px 28px', width: 560, maxWidth: '95vw', maxHeight: '90vh', overflowY: 'auto' }}
@@ -364,7 +373,7 @@ export default function LeadsClient() {
               {inp('Company', 'company')}
               {inp('Title', 'title')}
               {inp('Stage', 'stage', 'text', OPEN_STAGES)}
-              {inp('Source', 'source', 'text', ['apollo', 'revscale', 'website', 'referral', 'walk_in', 'other'])}
+              {inp('How they came in', 'source', 'text', ['walk_in', 'phone_call', 'referral', 'website', 'other'])}
               {inp('Deal Value ($)', 'deal_value', 'number')}
               {inp('Project Type', 'project_type')}
             </div>
@@ -391,7 +400,8 @@ export default function LeadsClient() {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )
