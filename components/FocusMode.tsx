@@ -103,10 +103,15 @@ export default function FocusMode({ items, touchesToday, onLog, onLater, onClose
   const pct = Math.min(1, made / DAILY_GOAL)
   const ring = 2 * Math.PI * 17
 
+  // Older leads keep the request in notes as "Inquiry: [Product] text".
+  const noteReq = cur && (cur.l.notes || '').startsWith('Inquiry: ') ? cur.l.notes!.slice(9).split('\n\n')[0] : null
+  const noteProduct = noteReq?.match(/^\[([^\]]{2,60})\]/)?.[1] || null
+  const product = brief?.product || noteProduct || cur?.l.project_type || null
+  const request = brief?.inquiry || (noteReq ? noteReq.replace(/^\[[^\]]*\]\s*/, '') : null)
   const script = (cur?.f.step?.script || '')
     .replace(/\{first\}/g, cur?.l.first_name ? cur.l.first_name.charAt(0).toUpperCase() + cur.l.first_name.slice(1).toLowerCase() : 'there')
     .replace(/\{rep\}/g, team.name(team.me))
-    .replace(/\{need\}/g, (brief?.product || 'your sign project').toLowerCase())
+    .replace(/\{need\}/g, (product && !/^(inquiry|sign)$/i.test(product) ? product : 'your sign project').toLowerCase())
   const missing = (brief?.qa || []).filter(x => !x.a).map(x => x.q).slice(0, 4)
 
   const kbd: React.CSSProperties = { display: 'inline-block', minWidth: 18, padding: '1px 5px', borderRadius: 4, border: '1px solid var(--border-strong, var(--border))', background: 'var(--surface-2)', fontSize: 11, fontWeight: 700, textAlign: 'center', color: 'var(--text)' }
@@ -173,11 +178,11 @@ export default function FocusMode({ items, touchesToday, onLog, onLater, onClose
             </div>
 
             {/* What we know */}
-            {(brief?.product || brief?.inquiry || brief?.summary || missing.length > 0) && (
+            {(product || request || brief?.summary || missing.length > 0) && (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14, marginTop: 14 }}>
                 <div style={{ padding: '14px 16px', borderRadius: 12, background: 'var(--surface)', border: '1px solid var(--border)' }}>
                   <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>What they want</div>
-                  {(brief?.product || brief?.inquiry) && <p style={{ fontSize: 14, lineHeight: 1.55 }}>{brief?.product && <b>{brief.product}: </b>}{brief?.inquiry}</p>}
+                  {(product || request) ? <p style={{ fontSize: 14, lineHeight: 1.55 }}>{product && <b>{product}{request ? ': ' : ''}</b>}{request}</p> : <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>No request on file (website visitor).</p>}
                   {brief?.summary && <p style={{ fontSize: 13, lineHeight: 1.55, color: 'var(--text-secondary)', marginTop: 6 }}>{brief.summary}</p>}
                 </div>
                 {missing.length > 0 && (
