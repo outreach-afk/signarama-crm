@@ -16,7 +16,7 @@ const num = (n: number) => n.toLocaleString('en-US')
 const SOURCES = [
   { key: 'inquiry', label: 'Website inquiry', color: '#10B981', hint: 'Filled in the quote form; Revscale Inquiry Qualifier emails them in a minute' },
   { key: 'web_pixel', label: 'Website visitor', color: '#3B82F6', hint: 'Identified by the Revscale pixel; did not fill in a form' },
-  { key: 'apollo', label: 'Apollo outreach', color: '#F59E0B', hint: 'Cold email from Apollo that turned into a conversation or a visit' },
+  { key: 'apollo', label: 'Apollo outreach', color: '#F59E0B', hint: 'Was on our Apollo outreach list before they visited or asked for a quote, or an Apollo contact we moved into a conversation' },
   { key: 'manual', label: 'Walk-in, call, referral', color: '#A78BFA', hint: 'Added by hand in the CRM' },
 ] as const
 const OUTCOMES = [
@@ -30,10 +30,25 @@ const OUTCOMES = [
 type SKey = typeof SOURCES[number]['key']
 type OKey = typeof OUTCOMES[number]['key']
 
-function sourceOf(l: Lead): SKey | null {
-  const t = l.tags || []
+const norm = (s: string | null | undefined) => (s || '').trim().toLowerCase()
+
+/** Apollo contact creation date by email and by name+company, to tell whether Apollo reached someone first. */
+function apolloIndex(leads: Lead[]) {
+  const byEmail = new Map<string, string>(), byNameCo = new Map<string, string>()
+  for (const l of leads) {
+    if (l.source !== 'apollo') continue
+    if (l.email) byEmail.set(norm(l.email), l.created_at)
+    if (l.first_name && l.last_name && l.company) byNameCo.set(`${norm(l.first_name)} ${norm(l.last_name)}|${norm(l.company)}`, l.created_at)
+  }
+  return (l: Lead) => {
+    const a = (l.email && byEmail.get(norm(l.email))) || (l.first_name && l.last_name && l.company && byNameCo.get(`${norm(l.first_name)} ${norm(l.last_name)}|${norm(l.company)}`)) || null
+    return !!a && a < l.created_at // in Apollo before they came in warm
+  }
+}
+
+function sourceOf(l: Lead, apolloFirst: (l: Lead) => boolean): SKey | null {
   if (l.source === 'revscale' && (l.source_subtype === 'inquiry' || l.source_subtype === 'web_pixel')) {
-    if (t.includes('apollo_outreach')) return 'apollo' // we emailed them first, then they came in warm
+    if (apolloFirst(l)) return 'apollo' // on our Apollo outreach list before they came in warm
     return l.source_subtype
   }
   if (['walk_in', 'referral', 'website', 'other'].includes(l.source)) return 'manual'
@@ -77,9 +92,10 @@ export default function FlowClient() {
   const flow = useMemo(() => {
     const m = new Map<string, number>()
     const bySource = new Map<SKey, Lead[]>()
+    const apolloFirst = apolloIndex(leads)
     for (const l of leads) {
       if (!inPeriod(l.created_at)) continue
-      const s = sourceOf(l); if (!s) continue
+      const s = sourceOf(l, apolloFirst); if (!s) continue
       const o = outcomeOf(l, touchedIds.has(l.id))
       m.set(`${s}|${o}`, (m.get(`${s}|${o}`) || 0) + 1)
       bySource.set(s, [...(bySource.get(s) || []), l])
@@ -172,7 +188,7 @@ export default function FlowClient() {
           </table>
         </div>
         <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 10 }}>
-          &ldquo;Apollo outreach&rdquo; = warm leads we had already emailed from Apollo before they came in ({num(apolloContacts)} Apollo contacts in total). Quotes and wins count what the team marks in the CRM.
+          &ldquo;Apollo outreach&rdquo; = warm leads who were already on our Apollo outreach list (same email, or same name and company) before they visited or asked for a quote, plus Apollo contacts moved into a conversation. {num(apolloContacts)} Apollo contacts in total. Quotes and wins count what the team marks in the CRM.
         </p>
       </section>
 
