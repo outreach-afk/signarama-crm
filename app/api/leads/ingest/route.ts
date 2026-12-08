@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { processQuoted } from '@/lib/quoteAutomation'
 import { processArrivals, refreshIntake, loadSettings, sendPendingWelcomes } from '@/lib/intake'
 import { adminDb, dedupeWarm, ingestRevscale, normalizeRevscale, reconcileApollo, revscaleStatus, syncApollo } from '@/lib/sync'
 
@@ -43,6 +44,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(await revscaleStatus(db))
     }
 
+    if (body.action === 'quoted') {
+      return NextResponse.json(await processQuoted(db))
+    }
     if (body.action === 'welcomes') {
       return NextResponse.json(await sendPendingWelcomes(db))
     }
@@ -62,8 +66,9 @@ export async function POST(req: NextRequest) {
     const result = await ingestRevscale(db, leads, body.channel ?? body.source_subtype ?? null)
     const apollo = body.reconcile === false ? null : await reconcileApollo(db)
     const intake = await processArrivals(db, result.fresh, result.intakes)
+    const quoted = await processQuoted(db).catch(e => ({ error: String(e) }))
     const { intakes, ...rest } = result
-    return NextResponse.json({ imported: result.inserted + result.updated, ...rest, intakesReceived: intakes.size, intake, apollo })
+    return NextResponse.json({ imported: result.inserted + result.updated, ...rest, intakesReceived: intakes.size, intake, quoted, apollo })
   } catch (e) {
     return NextResponse.json({ error: 'Ingest failed', detail: e instanceof Error ? e.message : String(e) }, { status: 500 })
   }

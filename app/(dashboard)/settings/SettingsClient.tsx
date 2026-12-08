@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { useRouting, useTeam } from '@/components/LeadBits'
 import { TEAM_KEY, type TeamSettings } from '@/lib/team'
 import { DEFAULT_WELCOME, ROUTING_KEY, type RoutingSettings } from '@/lib/opportunity'
+import { DEFAULT_QUOTE_AUTOMATION, DEFAULT_QUOTE_SMS, QUOTE_KEY, type QuoteAutomation } from '@/lib/quoteSettings'
 import { DEFAULT_SIGNATURE, DEFAULT_SIGNATURE_HTML, SIGNATURE_KEY, type Signature } from '@/lib/signature'
 import { CADENCES } from '@/lib/cadence'
 
@@ -113,6 +114,10 @@ export default function SettingsClient() {
 
       <Section title="Email signature">
         <SignatureForm />
+      </Section>
+
+      <Section title="After a lead is quoted">
+        <QuoteAutomationForm />
       </Section>
 
       <Section title="Lead routing and welcome text">
@@ -326,6 +331,72 @@ function TeamAccess() {
         ))}
       </div>
       {msg && <div style={{ fontSize: 12, marginTop: 8, color: msg.startsWith('✗') ? 'var(--danger)' : 'var(--success)' }}>{msg}</div>}
+    </div>
+  )
+}
+
+type ApolloOpts = { sequences: { id: string; name: string; active: boolean; steps: number | null }[]; mailboxes: { id: string; email: string; default: boolean }[]; errors: string[] }
+
+function QuoteAutomationForm() {
+  const qc = useQueryClient()
+  const { data: saved } = useQuery({
+    queryKey: ['quote-automation'],
+    queryFn: async () => {
+      const { data } = await createClient().from('app_settings').select('value').eq('key', QUOTE_KEY).maybeSingle()
+      return { ...DEFAULT_QUOTE_AUTOMATION, ...(((data as { value?: Partial<QuoteAutomation> } | null)?.value) || {}) } as QuoteAutomation
+    },
+  })
+  const { data: opts } = useQuery({ queryKey: ['apollo-opts'], staleTime: 300_000, queryFn: async () => (await fetch('/api/automation/quoted')).json() as Promise<ApolloOpts> })
+  const [draft, setDraft] = useState<QuoteAutomation | null>(null)
+  const [msg, setMsg] = useState('')
+  const v = draft || saved || DEFAULT_QUOTE_AUTOMATION
+  const set = (k: Partial<QuoteAutomation>) => setDraft({ ...v, ...k })
+  async function save() {
+    const value = { ...v }
+    if ((value.smsEnabled || value.apolloEnabled) && !value.startedAt) value.startedAt = new Date().toISOString()
+    if (value.apolloEnabled && (!value.sequenceId || !value.mailboxId)) { setMsg('✗ Pick a sequence and a mailbox first'); return }
+    const { error } = await createClient().from('app_settings').upsert({ key: QUOTE_KEY, value, updated_at: new Date().toISOString() } as never)
+    if (error) { setMsg(`✗ ${error.message}`); return }
+    setDraft(null); setMsg('✓ Saved'); qc.invalidateQueries({ queryKey: ['quote-automation'] })
+  }
+  const sel: React.CSSProperties = { padding: '8px 10px', background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 7, color: 'var(--text)', fontSize: 13, outline: 'none', maxWidth: '100%' }
+  const preview = (v.smsText || DEFAULT_QUOTE_SMS).replace(/\{first\}/g, 'Cheryl').replace(/\{about\}/g, ' for your window graphics').replace(/\{company\}/g, 'Maskell Rigging')
+  return (
+    <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+      <p style={{ marginBottom: 12 }}>
+        Runs with the hourly sync. Only leads moved to <b style={{ color: 'var(--text)' }}>Quoted</b> after you switch this on are included
+        {v.startedAt ? <> (on since {new Date(v.startedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })})</> : null}, so older quotes never get a surprise message.
+        Each lead page shows a note for every automatic step.
+      </p>
+      <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer', marginBottom: 8, color: 'var(--text)' }}>
+        <input type="checkbox" checked={v.smsEnabled} onChange={e => set({ smsEnabled: e.target.checked })} style={{ marginTop: 3 }} />
+        <span>Text them one day after the move to Quoted
+          <span style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)' }}>Once, from (951) 444-7269, 8am–7pm Pacific Mon–Sat, only to a valid mobile. It does not replace the day-1 &ldquo;confirm they got it&rdquo; call.</span></span>
+      </label>
+      <textarea value={v.smsText} onChange={e => set({ smsText: e.target.value })} rows={3}
+        style={{ width: '100%', maxWidth: 640, padding: '8px 10px', background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 7, color: 'var(--text)', fontSize: 13, outline: 'none', resize: 'vertical' }} />
+      <div style={{ fontSize: 12, margin: '4px 0 16px', maxWidth: 640 }}><b style={{ color: 'var(--text)' }}>Preview ({preview.length} characters):</b> {preview}</div>
+
+      <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer', marginBottom: 8, color: 'var(--text)' }}>
+        <input type="checkbox" checked={v.apolloEnabled} onChange={e => set({ apolloEnabled: e.target.checked })} style={{ marginTop: 3 }} />
+        <span>Add them to an Apollo sequence
+          <span style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)' }}>The contact is found in Apollo (or created, labelled &ldquo;CRM quoted&rdquo;) and added right after the move. Pick a sequence whose emails are written for someone who already has a quote.</span></span>
+      </label>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+        <select value={v.sequenceId || ''} style={sel} onChange={e => { const s = opts?.sequences.find(x => x.id === e.target.value); set({ sequenceId: s?.id || null, sequenceName: s?.name || null }) }}>
+          <option value="">{opts ? 'Choose a sequence…' : 'Loading sequences…'}</option>
+          {(opts?.sequences || []).map(s => <option key={s.id} value={s.id}>{s.name}{s.active ? '' : ' (paused)'}</option>)}
+        </select>
+        <select value={v.mailboxId || ''} style={sel} onChange={e => { const m = opts?.mailboxes.find(x => x.id === e.target.value); set({ mailboxId: m?.id || null, mailboxEmail: m?.email || null }) }}>
+          <option value="">Send from…</option>
+          {(opts?.mailboxes || []).map(m => <option key={m.id} value={m.id}>{m.email}{m.default ? ' (default)' : ''}</option>)}
+        </select>
+      </div>
+      {opts?.errors?.length ? <p style={{ fontSize: 12, color: 'var(--danger)' }}>Apollo did not answer: {opts.errors.join(', ')}</p> : null}
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <button onClick={save} disabled={!draft} style={{ padding: '7px 14px', background: 'var(--primary)', border: 'none', borderRadius: 7, color: '#fff', fontWeight: 600, fontSize: 12, cursor: 'pointer', opacity: draft ? 1 : 0.5 }}>Save</button>
+        {msg && <span style={{ fontSize: 12, color: msg.startsWith('✗') ? 'var(--danger)' : 'var(--success)' }}>{msg}</span>}
+      </div>
     </div>
   )
 }
