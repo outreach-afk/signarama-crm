@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createClient } from '@/lib/supabase/client'
 import type { Lead, Activity, Stage } from '@/types/database'
 import { apolloMatch, isMachineTag, revscaleSignals, sentiment } from '@/lib/leads'
-import { ChannelPill, DUE_COLOR, LogTouch, OwnerChip, Pill, STAGES, STAGE_COLOR, SizePills, dueText, maybeHandoff, requestClose, requestHandoff, useRouting, useTeam } from '@/components/LeadBits'
+import { ChannelPill, DUE_COLOR, LogTouch, OwnerChip, Pill, STAGES, STAGE_COLOR, SizePills, dueText, maybeHandoff, NEEDS_VALUE, requestClose, requestHandoff, useRouting, useTeam } from '@/components/LeadBits'
 import { parseBrief, routeFor, sizeOf } from '@/lib/opportunity'
 import { isClosed } from '@/lib/leads'
 import { followUp, type TouchType } from '@/lib/cadence'
@@ -67,12 +67,17 @@ export default function LeadDetailClient() {
   const [editing, setEditing] = useState(false)
   const [editForm, setEditForm] = useState<Partial<Lead>>({})
   const [saving, setSaving] = useState(false)
+  const [valueError, setValueError] = useState(false)
 
   useEffect(() => { if (lead) setEditForm(lead) }, [lead])
 
   async function saveLead() {
     if (!lead) return
     setSaving(true)
+    if (editForm.stage && NEEDS_VALUE.includes(editForm.stage) && !Number(editForm.deal_value)) {
+      setSaving(false); setValueError(true); return
+    }
+    setValueError(false)
     const closing = editForm.stage !== lead.stage && (editForm.stage === 'lost' || editForm.stage === 'unqualified')
     const form: Partial<Lead> = { ...editForm }
     if (closing) form.stage = lead.stage // the reason dialog makes the stage change
@@ -453,6 +458,7 @@ export default function LeadDetailClient() {
               {field('Next Step', 'next_step')}
               {field('Next Step Due', 'next_step_due', 'datetime-local')}
             </div>
+            {valueError && <p style={{ fontSize: 12.5, color: 'var(--danger)', marginTop: 12 }}>Enter the job value ($) before saving a lead as {editForm.stage}. It is what makes the pipeline and Ray&apos;s reports show real money.</p>}
           </div>
 
           <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: '20px 24px' }}>

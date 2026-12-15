@@ -6,7 +6,7 @@ import { X, ArrowRightLeft, Phone, Mail, MessageSquare } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import type { Lead } from '@/types/database'
 import { CLOSE_REASONS, fullName } from '@/lib/leads'
-import { useTeam, type CloseRequest, type HandoffRequest } from '@/components/LeadBits'
+import { useTeam, type CloseRequest, type HandoffRequest, type ValueRequest } from '@/components/LeadBits'
 
 const overlay: React.CSSProperties = {
   position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(4,6,12,0.62)', backdropFilter: 'blur(5px)',
@@ -30,6 +30,12 @@ const btn = (primary: boolean, color = 'var(--primary)'): React.CSSProperties =>
 export default function LeadDialogs() {
   const [close, setClose] = useState<CloseRequest | null>(null)
   const [handoff, setHandoff] = useState<HandoffRequest | null>(null)
+  const [value, setValue] = useState<ValueRequest | null>(null)
+  useEffect(() => {
+    const v = (e: Event) => setValue((e as CustomEvent<ValueRequest>).detail)
+    window.addEventListener('crm:value-lead', v)
+    return () => window.removeEventListener('crm:value-lead', v)
+  }, [])
   useEffect(() => {
     const c = (e: Event) => setClose((e as CustomEvent<CloseRequest>).detail)
     const h = (e: Event) => setHandoff((e as CustomEvent<HandoffRequest>).detail)
@@ -39,7 +45,8 @@ export default function LeadDialogs() {
   return (
     <>
       {close && <CloseDialog key={close.lead.id + close.stage} req={close} done={() => setClose(null)} />}
-      {handoff && !close && <HandoffDialog key={handoff.lead.id} req={handoff} done={() => setHandoff(null)} />}
+      {value && <ValueDialog key={value.lead.id + value.stage} req={value} done={() => setValue(null)} />}
+      {handoff && !close && !value && <HandoffDialog key={handoff.lead.id} req={handoff} done={() => setHandoff(null)} />}
     </>
   )
 }
@@ -200,6 +207,42 @@ function HandoffDialog({ req, done }: { req: HandoffRequest; done: () => void })
           <button onClick={done} style={btn(false)}>{auto ? 'Keep it for now' : 'Cancel'}</button>
           <button onClick={save} disabled={saving} style={btn(true, '#D97706')}>{saving ? 'Handing off…' : `Hand off to ${closerName}`}</button>
         </div>
+      </div>
+    </div>
+  )
+}
+
+function ValueDialog({ req, done }: { req: ValueRequest; done: () => void }) {
+  const { lead, stage, resolve } = req
+  const [raw, setRaw] = useState('')
+  const n = Number(raw.replace(/[^0-9.]/g, ''))
+  const ok = raw.trim() !== '' && Number.isFinite(n) && n > 0
+  const finish = (v: number | null) => { resolve(v); done() }
+  const won = stage === 'won' || stage === 'completed'
+  return (
+    <div style={overlay} onClick={() => finish(null)}>
+      <div style={panel} onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === 'Escape') finish(null) }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 17 }}>{won ? 'What was the job worth?' : 'What is the quote worth?'}</div>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 3 }}>{fullName(lead)}{lead.company ? ` · ${lead.company}` : ''} → {stage}</div>
+          </div>
+          <button onClick={() => finish(null)} className="icon-btn" aria-label="Close"><X size={16} /></button>
+        </div>
+        <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.55, margin: '12px 0 14px' }}>
+          Required for {won ? 'won jobs' : 'quotes'}. Use the quote total before tax; a best estimate is fine and can be changed later.
+        </p>
+        <form onSubmit={e => { e.preventDefault(); if (ok) finish(n) }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 9, padding: '4px 12px' }}>
+            <span style={{ fontSize: 18, color: 'var(--text-secondary)' }}>$</span>
+            <input autoFocus inputMode="decimal" value={raw} onChange={e => setRaw(e.target.value)} placeholder="2,500"
+              style={{ flex: 1, background: 'transparent', border: 'none', outline: 'none', color: 'var(--text)', fontSize: 20, fontWeight: 700, padding: '8px 0', fontVariantNumeric: 'tabular-nums' }} />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
+            <button type="button" onClick={() => finish(null)} style={btn(false)}>Cancel</button>
+            <button type="submit" disabled={!ok} style={{ ...btn(true), opacity: ok ? 1 : 0.5 }}>Save and move to {stage}</button>
+          </div>
+        </form>
       </div>
     </div>
   )

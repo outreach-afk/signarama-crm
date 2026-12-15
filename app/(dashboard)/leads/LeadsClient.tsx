@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { OwnerChip, refreshSoon, requestClose, useTeam } from '@/components/LeadBits'
+import { NEEDS_VALUE, OwnerChip, refreshSoon, requestClose, requestValue, useTeam } from '@/components/LeadBits'
 import type { Lead, Stage } from '@/types/database'
 import {
   CHANNELS, TAG_IN_SEQUENCE, apolloMatch, fetchAllLeads, fullName, leadChannel,
@@ -154,8 +154,14 @@ export default function LeadsClient() {
 
   async function setStage(lead: Lead, stage: Stage) {
     if (stage === 'lost' || stage === 'unqualified') { requestClose(lead, stage); return }
-    qc.setQueryData<Lead[]>(['leads'], old => (old || []).map(l => (l.id === lead.id ? { ...l, stage } : l)))
-    const { error } = await supabase.from('leads').update({ stage } as never).eq('id', lead.id)
+    const changes: Partial<Lead> = { stage }
+    if (NEEDS_VALUE.includes(stage) && !lead.deal_value) {
+      const v = await requestValue(lead, stage)
+      if (v === null) return
+      changes.deal_value = v
+    }
+    qc.setQueryData<Lead[]>(['leads'], old => (old || []).map(l => (l.id === lead.id ? { ...l, ...changes } : l)))
+    const { error } = await supabase.from('leads').update(changes as never).eq('id', lead.id)
     if (error) qc.invalidateQueries({ queryKey: ['leads'] })
   }
 

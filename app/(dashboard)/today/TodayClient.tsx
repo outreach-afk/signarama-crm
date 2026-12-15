@@ -14,6 +14,7 @@ import {
 import { sizeOf } from '@/lib/opportunity'
 import FocusMode, { DAILY_GOAL } from '@/components/FocusMode'
 import RedFlags, { FlagDots, useFlags } from '@/components/RedFlags'
+import Reengage from '@/components/Reengage'
 
 const DAY = 86_400_000
 
@@ -51,6 +52,7 @@ export default function TodayClient() {
   const [showSoon, setShowSoon] = useState(false)
   const [limit, setLimit] = useState(30)
   const [showDone, setShowDone] = useState(false)
+  const [reengage, setReengage] = useState(false)
   const [calling, setCalling] = useState<string | null>(null)
   const team = useTeam()
   const routing = useRouting()
@@ -338,6 +340,7 @@ export default function TodayClient() {
         ))}
       </div>
 
+      {reengage && <Reengage leads={backlog} onClose={() => setReengage(false)} />}
       {backlog.length > 0 && (
         <div style={{ ...card, padding: '16px 20px', display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 260 }}>
@@ -347,6 +350,7 @@ export default function TodayClient() {
               Send one re-engagement email to each (log it and it enters the monthly nurture), or mark it lost.
             </div>
           </div>
+          {!team.viewOnly && <button onClick={() => setReengage(true)} style={{ ...btn('#10B981'), padding: '9px 14px', fontSize: 13, cursor: 'pointer' }}>Re-engage by email…</button>}
           <Link href="/leads?view=revscale&channel=inquiry" style={{ ...btn('#3B82F6'), padding: '9px 14px', fontSize: 13 }}>Review inquiries</Link>
         </div>
       )}

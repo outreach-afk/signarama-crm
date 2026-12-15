@@ -23,6 +23,12 @@ export const requestClose = (lead: Lead, stage: 'lost' | 'unqualified') =>
 export const requestHandoff = (lead: Lead, reason: string, auto = false) =>
   window.dispatchEvent(new CustomEvent<HandoffRequest>('crm:handoff-lead', { detail: { lead, reason, auto } }))
 
+// Quoted / won leads must carry a job value, so the pipeline and reports show real money.
+export const NEEDS_VALUE = ['quoted', 'negotiating', 'won', 'completed']
+export type ValueRequest = { lead: Lead; stage: string; resolve: (v: number | null) => void }
+export const requestValue = (lead: Lead, stage: string) => new Promise<number | null>(resolve =>
+  window.dispatchEvent(new CustomEvent<ValueRequest>('crm:value-lead', { detail: { lead, stage, resolve } })))
+
 export const isWarm = (l: Lead) => l.source === 'revscale' && ['web_pixel', 'inquiry'].includes(l.source_subtype || '')
 export const hasTag = (l: Lead, t: string) => (l.tags || []).includes(t)
 
@@ -91,6 +97,11 @@ export function useLeads() {
     // Closing asks for a reason first; the dialog does the update.
     if (stage === 'lost' || stage === 'unqualified') { requestClose(lead, stage); return false }
     const changes: Partial<Lead> = { stage }
+    if (NEEDS_VALUE.includes(stage) && !lead.deal_value) {
+      const v = await requestValue(lead, stage)
+      if (v === null) return false
+      changes.deal_value = v
+    }
     if (isClosed(lead.stage) && lead.lost_reason) changes.lost_reason = null // reopened
     const ok = await patch(lead, changes, `Stage changed from ${lead.stage} → ${stage}`)
     if (ok && (stage === 'quoted' || stage === 'negotiating')) maybeHandoff({ ...lead, ...changes }, team.settings, `Moved to ${stage}`, true)
