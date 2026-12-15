@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { processQuoted } from '@/lib/quoteAutomation'
+import { dailyCheck } from '@/lib/pipelineCheck'
 import { processArrivals, refreshIntake, loadSettings, sendPendingWelcomes } from '@/lib/intake'
 import { adminDb, dedupeWarm, ingestRevscale, normalizeRevscale, reconcileApollo, revscaleStatus, syncApollo } from '@/lib/sync'
 
@@ -47,6 +48,10 @@ export async function POST(req: NextRequest) {
     if (body.action === 'quoted') {
       return NextResponse.json(await processQuoted(db))
     }
+    // Daily pipeline check. Returns { check: null } when it already ran today (pass force: true to re-run).
+    if (body.action === 'check') {
+      return NextResponse.json({ check: await dailyCheck(db, body.force === true) })
+    }
     if (body.action === 'welcomes') {
       return NextResponse.json(await sendPendingWelcomes(db))
     }
@@ -67,8 +72,9 @@ export async function POST(req: NextRequest) {
     const apollo = body.reconcile === false ? null : await reconcileApollo(db)
     const intake = await processArrivals(db, result.fresh, result.intakes)
     const quoted = await processQuoted(db).catch(e => ({ error: String(e) }))
+    const check = await dailyCheck(db).catch(e => ({ error: String(e) }))
     const { intakes, ...rest } = result
-    return NextResponse.json({ imported: result.inserted + result.updated, ...rest, intakesReceived: intakes.size, intake, quoted, apollo })
+    return NextResponse.json({ imported: result.inserted + result.updated, ...rest, intakesReceived: intakes.size, intake, quoted, apollo, check })
   } catch (e) {
     return NextResponse.json({ error: 'Ingest failed', detail: e instanceof Error ? e.message : String(e) }, { status: 500 })
   }

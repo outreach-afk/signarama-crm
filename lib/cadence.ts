@@ -24,6 +24,19 @@ export const CADENCES: Record<string, Cadence> = {
       { gap: 4, do: ['email'], title: 'Close-the-file email', script: '"I have not been able to reach you, so I will close this request for now. If the project is still on, reply here and I will pick it straight back up." This one gets the most replies.' },
     ],
   },
+  walk_in: {
+    key: 'walk_in',
+    name: 'Walk-in or phone call — 6 touches in 14 days',
+    goal: 'They already spoke to us in person or on the phone. Get what you need to quote and send it fast.',
+    steps: [
+      { gap: 1, do: ['email'], title: 'Recap email', script: '"Thanks for stopping by / calling about {need}, {first}. Here is what I noted: … To price it I just need: size, location, and when you need it." Attach a photo of a similar job if you have one.' },
+      { gap: 1, do: ['call'], title: 'Call for the missing details', script: 'Get the one or two details still missing for the quote. Ask who else is involved in the decision.' },
+      { gap: 2, do: ['sms'], title: 'Text', script: '"Hi {first}, {rep} from Signarama Corona. Still working on your {need} — anything you can send me (photo, size, logo) so I can finish the price?"' },
+      { gap: 3, do: ['call'], title: 'Call', script: 'Different time of day. If the quote is out, move the lead to Quoted so the quote follow-up starts.' },
+      { gap: 3, do: ['email'], title: 'Proof email', script: 'A before/after or a local customer in their industry, plus one yes/no question.' },
+      { gap: 4, do: ['email'], title: 'Close-the-file email', script: '"I will close this request for now. If the project is still on, reply here and I will pick it straight back up."' },
+    ],
+  },
   web_pixel: {
     key: 'web_pixel',
     name: 'Web Pixel — 5 touches in 14 days',
@@ -86,7 +99,8 @@ export type FollowUp = {
 export function cadenceFor(l: LeadLike): Cadence | null {
   if (['won', 'completed', 'lost', 'unqualified'].includes(l.stage)) return null
   if (l.stage === 'quoted' || l.stage === 'negotiating') return CADENCES.quoted
-  if (l.source_subtype === 'inquiry' || l.source === 'walk_in' || l.source_subtype === 'phone_call') return CADENCES.inquiry
+  if (l.source === 'walk_in' || l.source_subtype === 'phone_call') return CADENCES.walk_in
+  if (l.source_subtype === 'inquiry') return CADENCES.inquiry
   if (l.source_subtype === 'web_pixel') return CADENCES.web_pixel
   if (l.stage === 'contacted') return CADENCES.default
   return null // cold leads are worked in Apollo / Revscale, not here

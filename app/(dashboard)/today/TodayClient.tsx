@@ -13,6 +13,7 @@ import {
 } from '@/components/LeadBits'
 import { sizeOf } from '@/lib/opportunity'
 import FocusMode, { DAILY_GOAL } from '@/components/FocusMode'
+import RedFlags, { FlagDots, useFlags } from '@/components/RedFlags'
 
 const DAY = 86_400_000
 
@@ -108,6 +109,11 @@ export default function TodayClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leads, followUps, owner, team.me])
 
+  const flags = useFlags(leads, followUps)
+  const flagged = useMemo(() => leads.filter(l => flags.has(l.id) && inScope(l)).map(l => ({ l, flags: flags.get(l.id)! })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [leads, flags, owner, team.me])
+
   const canHandOff = (l: Lead) => team.ready && l.source_subtype === 'inquiry' && l.assigned_to === team.settings.opener && l.assigned_to !== team.settings.closer
 
   const snooze = (l: Lead, days: number, f: FollowUp) =>
@@ -129,6 +135,7 @@ export default function TodayClient() {
               <SizePills lead={l} team={team} routing={routing} />
               {hasTag(l, 'rs:qualified') && <Pill color="#34D399">Qualified</Pill>}
               <Pill color={DUE_COLOR[f.state]}>{dueText(f)}</Pill>
+              <FlagDots flags={flags.get(l.id)} />
             </div>
             <button onClick={() => setOpenScript(open ? null : l.id)}
               style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, padding: 0, background: 'none', border: 'none', cursor: f.step ? 'pointer' : 'default', color: 'var(--text)', fontSize: 13, textAlign: 'left' }}>
@@ -219,6 +226,8 @@ export default function TodayClient() {
           <Link href="/playbook" style={{ ...btn('#F59E0B'), padding: '9px 14px', fontSize: 13 }}>Follow-up playbook</Link>
         </div>
       </div>
+
+      {!isLoading && <RedFlags items={flagged} />}
 
       {handedToMe.length > 0 && (
         <div style={{ ...card, marginBottom: 20, overflow: 'visible', borderColor: 'rgba(245,158,11,0.45)' }}>
