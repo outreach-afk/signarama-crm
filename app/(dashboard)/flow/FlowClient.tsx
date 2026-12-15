@@ -5,7 +5,8 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { createClient } from '@/lib/supabase/client'
-import { card, h1, sub, useFollowUps, useLeads } from '@/components/LeadBits'
+import { card, h1, sub, useFollowUps, useLeads, useTeam } from '@/components/LeadBits'
+import SequenceReport from '@/components/SequenceReport'
 import type { Lead } from '@/types/database'
 
 type Period = 'all' | '90' | '30'
@@ -81,6 +82,7 @@ function useCount(outcome: string, bodyStartsWith: string | null, since: string 
 }
 
 export default function FlowClient() {
+  const team = useTeam()
   const { leads, isLoading } = useLeads()
   const { acts } = useFollowUps(leads)
   const [period, setPeriod] = useState<Period>('all')
@@ -191,6 +193,8 @@ export default function FlowClient() {
           &ldquo;Apollo outreach&rdquo; = warm leads who were already on our Apollo outreach list (same email, or same name and company) before they visited or asked for a quote, plus Apollo contacts moved into a conversation. {num(apolloContacts)} Apollo contacts in total. Quotes and wins count what the team marks in the CRM.
         </p>
       </section>
+
+      <SequenceReport canRefresh={!team.viewOnly} />
 
       {/* 3. The process, step by step, with the system behind each step */}
       <section style={{ ...card, padding: '20px 22px', marginBottom: 22 }}>

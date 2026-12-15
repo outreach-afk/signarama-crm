@@ -146,3 +146,6 @@ body[data-viewonly='1'] .edit-only { display: none !important; }
   .scenic::before { animation: scenic-drift 40s ease-in-out infinite alternate; background-size: 120% 120%; }
 }
 @keyframes scenic-drift { from { background-position: 0% 0%; } to { background-position: 100% 100%; } }
+
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/client'
 import { fullName, timeAgo } from '@/lib/leads'
 import { CREDIT, creditFor, type Act, type Credit, type CreditKey } from '@/lib/attribution'
 import { ChannelPill, card, h1, sub, useLeads, useTeam } from '@/components/LeadBits'
+import SequenceReport from '@/components/SequenceReport'
 
 const DAY = 86_400_000
 const money = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`
@@ -147,6 +148,8 @@ export default function ResultsClient() {
             })}
             {!view.byKey.size && <div style={{ padding: 20, fontSize: 13, color: 'var(--text-secondary)' }}>Nothing credited in this period yet.</div>}
           </div>
+
+          {runsOutreach && <SequenceReport canRefresh={!team.viewOnly} />}
 
           <div style={{ ...card }}>
             <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
