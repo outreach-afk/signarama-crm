@@ -25,10 +25,10 @@ export function reengageMessage(l: Lead) {
   if (l.source_subtype === 'inquiry') {
     const need = product(l)
     return {
-      subject: need ? `Your ${need} request` : 'Your sign project',
+      subject: 'Your sign request',
       body: `Hi ${first(l)},
 
-Following up on your request to Signarama Corona${need ? ` about ${need}` : ''}. Is the project still on?
+Following up on the request you sent Signarama Corona${need ? ` (“${need}”)` : ''}. Is the project still on?
 
 If it is, reply with the size you have in mind and when you need it by, and I'll get you a price within one business day. If you've already taken care of it, no problem at all, just let me know and I'll close the request.
 
