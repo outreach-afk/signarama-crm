@@ -296,7 +296,7 @@ export default function DashboardClient() {
   }
 
   return (
-    <div style={{ padding: '28px 28px 64px', maxWidth: 1400, margin: '0 auto' }}>
+    <div className="scenic" style={{ padding: '28px 28px 64px', maxWidth: 1400, margin: '0 auto' }}>
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 28 }}>
         <div>

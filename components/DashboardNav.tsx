@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import {
   LayoutDashboard, ListChecks, Workflow, CalendarDays, BookOpen, KanbanSquare, BarChart3, Flame, Radar, Inbox, Send, Users, Settings, Search, LogOut,
-  type LucideIcon,
+  Trophy, type LucideIcon,
 } from 'lucide-react'
 
 type Item = { href: string; label: string; icon: LucideIcon; count?: keyof Counts; child?: boolean; section?: string; editOnly?: boolean }
@@ -23,7 +23,8 @@ const NAV: Item[] = [
   { href: '/leads?view=revscale&channel=inquiry', label: 'Inquiry', icon: Inbox, count: 'inquiry', child: true },
   { href: '/leads?view=apollo', label: 'Apollo Leads', icon: Send, count: 'apollo' },
   { href: '/leads', label: 'All Leads', icon: Users },
-  { href: '/flow', label: 'How it works', icon: Workflow, section: 'Workspace' },
+  { href: '/results', label: 'Results by person', icon: Trophy, section: 'Workspace' },
+  { href: '/flow', label: 'How it works', icon: Workflow },
   { href: '/reports', label: 'Reports', icon: BarChart3 },
   { href: '/settings', label: 'Settings', icon: Settings, editOnly: true },
 ]
