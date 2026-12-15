@@ -4,7 +4,7 @@
 // Sends one at a time through /api/email/send (outreach@ Gmail + signature), which logs the email,
 // so each lead leaves the backlog and enters the monthly check-in. No AI cost.
 
-import { useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { X } from 'lucide-react'
@@ -49,7 +49,8 @@ Thanks,`,
 
 export default function Reengage({ leads, onClose }: { leads: Lead[]; onClose: () => void }) {
   const qc = useQueryClient()
-  const list = useMemo(() => leads.filter(l => l.email && VALID.test(l.email.trim())), [leads])
+  // Frozen when the window opens: sent leads leave the backlog while sending, and the count must not shrink.
+  const [list] = useState(() => leads.filter(l => l.email && VALID.test(l.email.trim())))
   const inq = list.filter(l => l.source_subtype === 'inquiry')
   const pix = list.filter(l => l.source_subtype !== 'inquiry')
   const [state, setState] = useState<'preview' | 'sending' | 'done'>('preview')
