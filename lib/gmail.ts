@@ -2,7 +2,7 @@
 // falling back to the GMAIL_REFRESH_TOKEN env var.
 import { adminDb } from '@/lib/sync'
 
-export const GMAIL_SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/gmail.send']
+export const GMAIL_SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/gmail.send', 'https://www.googleapis.com/auth/gmail.readonly']
 export const CRM_REDIRECT = 'https://signarama-crm.vercel.app/api/gmail/callback'
 export const PLAYGROUND_REDIRECT = 'https://developers.google.com/oauthplayground'
 const KEY = 'gmail_refresh_token'

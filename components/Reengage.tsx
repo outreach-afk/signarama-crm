@@ -50,7 +50,7 @@ Thanks,`,
 export default function Reengage({ leads, onClose }: { leads: Lead[]; onClose: () => void }) {
   const qc = useQueryClient()
   // Frozen when the window opens: sent leads leave the backlog while sending, and the count must not shrink.
-  const [list] = useState(() => leads.filter(l => l.email && VALID.test(l.email.trim())))
+  const [list] = useState(() => leads.filter(l => l.email && VALID.test(l.email.trim()) && !(l.tags || []).some(t => ['email_replied', 'do_not_email', 'email_bad'].includes(t))))
   const inq = list.filter(l => l.source_subtype === 'inquiry')
   const pix = list.filter(l => l.source_subtype !== 'inquiry')
   const [state, setState] = useState<'preview' | 'sending' | 'done'>('preview')

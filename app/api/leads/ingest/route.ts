@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { processQuoted } from '@/lib/quoteAutomation'
 import { dailyCheck } from '@/lib/pipelineCheck'
 import { processPixelEmails } from '@/lib/pixelAutomation'
+import { processInbox } from '@/lib/inbox'
 import { processArrivals, refreshIntake, loadSettings, sendPendingWelcomes } from '@/lib/intake'
 import { adminDb, dedupeWarm, ingestRevscale, normalizeRevscale, reconcileApollo, revscaleStatus, syncApollo } from '@/lib/sync'
 
@@ -50,6 +51,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(await processQuoted(db))
     }
     // Daily pipeline check. Returns { check: null } when it already ran today (pass force: true to re-run).
+    if (body.action === 'inbox') {
+      return NextResponse.json({ inbox: await processInbox(db) })
+    }
     if (body.action === 'pixel') {
       return NextResponse.json({ pixel: await processPixelEmails(db, Date.now(), body.dry === true) })
     }
@@ -76,10 +80,12 @@ export async function POST(req: NextRequest) {
     const apollo = body.reconcile === false ? null : await reconcileApollo(db)
     const intake = await processArrivals(db, result.fresh, result.intakes)
     const quoted = await processQuoted(db).catch(e => ({ error: String(e) }))
+    // Inbox first, so a lead who just replied never gets the next automatic email.
+    const inbox = await processInbox(db).catch(e => ({ error: String(e), newReplies: [] }))
     const pixel = await processPixelEmails(db).catch(e => ({ error: String(e) }))
     const check = await dailyCheck(db).catch(e => ({ error: String(e) }))
     const { intakes, ...rest } = result
-    return NextResponse.json({ imported: result.inserted + result.updated, ...rest, intakesReceived: intakes.size, intake, quoted, pixel, apollo, check })
+    return NextResponse.json({ imported: result.inserted + result.updated, ...rest, intakesReceived: intakes.size, intake, quoted, inbox, pixel, apollo, check })
   } catch (e) {
     return NextResponse.json({ error: 'Ingest failed', detail: e instanceof Error ? e.message : String(e) }, { status: 500 })
   }

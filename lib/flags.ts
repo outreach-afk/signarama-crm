@@ -51,6 +51,10 @@ export function flagsFor(l: L, f: FollowUp | null, now = Date.now()): Flag[] {
   if (CLOSED.includes(l.stage)) return out
 
   if (l.stage === 'new' && l.source === 'revscale' && tags.includes('rs:replied') && sentiment(l as never)?.tone !== 'negative') add('reply_waiting', 'Replied, nobody picked it up')
+  // Email reply seen in the outreach@ inbox and nobody has called, emailed or texted since.
+  const replyAt = tags.find(t => t.startsWith('reply_at:'))?.slice(9)
+  if (replyAt && !tags.includes('do_not_email') && !out.some(x => x.key === 'reply_waiting') && (!f?.lastTouchAt || f.lastTouchAt < replyAt))
+    add('reply_waiting', `Replied by email ${ago(now - new Date(replyAt).getTime())} ago`)
   if (!f) return out
 
   const age = now - new Date(l.created_at).getTime()

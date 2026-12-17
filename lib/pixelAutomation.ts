@@ -64,7 +64,7 @@ export async function processPixelEmails(db: Db, now = Date.now(), dry = false) 
     const tags: string[] = l.tags || []
     const mine = by.get(l.id) || []
     if (!VALID.test(String(l.email).trim())) continue
-    if (tags.includes('rs:replied') || tags.some(t => /^sentiment:(negative|not_interested|unsubscribe)/.test(t))) continue
+    if (tags.some(t => ['email_replied', 'do_not_email', 'email_bad'].includes(t)) || tags.includes('rs:replied') || tags.some(t => /^sentiment:(negative|not_interested|unsubscribe)/.test(t))) continue
     if (mine.some(a => a.type === 'call' || a.type === 'sms')) continue // a person is working it
     const f = followUp(l as never, mine, now)
     if (!f || !['due', 'overdue'].includes(f.state) || f.stepIndex < 0) continue
