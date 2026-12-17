@@ -1,5 +1,6 @@
 'use client'
 
+import { DEFAULT_PIXEL, PIXEL_KEY, type PixelAutomation } from '@/lib/pixelSettings'
 import { useEffect, useState } from 'react'
 import { runApolloSync } from '@/lib/leads'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -118,6 +119,9 @@ export default function SettingsClient() {
 
       <Section title="After a lead is quoted">
         <QuoteAutomationForm />
+      </Section>
+      <Section title="Website visitor emails (automatic)">
+        <PixelAutomationForm />
       </Section>
 
       <Section title="Lead routing and welcome text">
@@ -577,6 +581,46 @@ function Connections() {
         {loading ? 'Checking…' : 'Check again'}
       </button>
       <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>This check signs in to each service but never sends a message.</p>
+    </div>
+  )
+}
+
+function PixelAutomationForm() {
+  const qc = useQueryClient()
+  const { data: saved } = useQuery({
+    queryKey: ['pixel-automation'],
+    queryFn: async () => {
+      const { data } = await createClient().from('app_settings').select('value').eq('key', PIXEL_KEY).maybeSingle()
+      return { ...DEFAULT_PIXEL, ...(((data as { value?: Partial<PixelAutomation> } | null)?.value) || {}) } as PixelAutomation
+    },
+  })
+  const [draft, setDraft] = useState<PixelAutomation | null>(null)
+  const [msg, setMsg] = useState('')
+  const v = draft || saved || DEFAULT_PIXEL
+  async function save() {
+    const value = { ...v, perDay: Math.max(1, Math.min(300, Math.round(v.perDay || 80))) }
+    const { error } = await createClient().from('app_settings').upsert({ key: PIXEL_KEY, value, updated_at: new Date().toISOString() } as never)
+    if (error) { setMsg(`✗ ${error.message}`); return }
+    setDraft(null); setMsg('✓ Saved'); qc.invalidateQueries({ queryKey: ['pixel-automation'] })
+  }
+  return (
+    <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+      <p style={{ marginBottom: 12, maxWidth: 680 }}>
+        Every hour (8am–7pm Pacific, Mon–Sat) the CRM sends the website-visitor email that is due, using the step-by-step templates, from outreach@ with your signature, and logs it on the lead.
+        Call and text steps stay on Today for a person; when the lead has no phone number, those steps become an email instead.
+        It stops for a lead as soon as someone moves it out of New, logs a call or text, or the person replies to Revscale. Never more than one email every 2 days per lead.
+      </p>
+      <label style={{ display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer', marginBottom: 10, color: 'var(--text)' }}>
+        <input type="checkbox" checked={v.enabled} onChange={e => setDraft({ ...v, enabled: e.target.checked })} /> Send website-visitor follow-up emails automatically
+      </label>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12 }}>
+        At most <input value={v.perDay} inputMode="numeric" onChange={e => setDraft({ ...v, perDay: Number(e.target.value.replace(/\D/g, '')) || 0 })}
+          style={{ width: 64, padding: '6px 8px', background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 7, color: 'var(--text)' }} /> emails a day ({v.perRun} per hour)
+      </label>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        <button onClick={save} disabled={!draft} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: 'var(--primary)', color: '#fff', fontWeight: 600, cursor: draft ? 'pointer' : 'default', opacity: draft ? 1 : 0.5 }}>Save</button>
+        {msg && <span style={{ fontSize: 12.5 }}>{msg}</span>}
+      </div>
     </div>
   )
 }
