@@ -49,8 +49,16 @@ export async function processInbox(db: Db) {
   const seen: string[] = Array.isArray(seenRow?.value) ? seenRow.value : []
   const seenSet = new Set(seen)
 
-  const list = await gmail(token, `messages?maxResults=60&q=${encodeURIComponent('in:inbox newer_than:3d -from:me')}`)
-  const ids: string[] = (list.messages || []).map((m: Row) => m.id).filter((id: string) => !seenSet.has(id))
+  // Up to 3 pages (300 messages) of the last 3 days, newest first; skip what was already handled.
+  const ids: string[] = []
+  let pageToken = ''
+  for (let page = 0; page < 3; page++) {
+    const list = await gmail(token, `messages?maxResults=100&q=${encodeURIComponent('in:inbox newer_than:3d -from:me')}${pageToken ? `&pageToken=${pageToken}` : ''}`)
+    ids.push(...(list.messages || []).map((m: Row) => m.id).filter((id: string) => !seenSet.has(id)))
+    pageToken = list.nextPageToken || ''
+    if (!pageToken) break
+  }
+  ids.splice(80) // at most 80 new messages per run; the rest next hour
   const done: string[] = []
 
   for (const id of ids) {
@@ -90,7 +98,7 @@ export async function processInbox(db: Db) {
   }
 
   if (done.length) {
-    const keep = [...done, ...seen].slice(0, 800)
+    const keep = [...done, ...seen].slice(0, 1500)
     await db.from('app_settings').upsert({ key: SEEN_KEY, value: keep }, { onConflict: 'key' })
   }
   return res
