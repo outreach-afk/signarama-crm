@@ -238,6 +238,10 @@ export async function syncApollo(db: ReturnType<typeof adminDb>, opts: { startPa
   const started = Date.now()
   let page = Math.max(1, opts.startPage ?? 1), totalPages = page, total = 0, imported = 0, errors = 0, unchanged = 0
   let firstError: string | null = null
+  // Opt-outs travel both ways: unsubscribed in Apollo → CRM list; on the CRM list → unsubscribed in Apollo.
+  const { canonicalEmail, listSuppressed, suppress } = await import('@/lib/suppression')
+  const optedOut = new Set((await listSuppressed(db)).map(x => canonicalEmail(x.email)))
+  const optOut = { fromApollo: 0, toApollo: 0, problems: [] as string[] }
 
   while (page <= totalPages && Date.now() - started < budgetMs) {
     const res = await fetch('https://api.apollo.io/api/v1/contacts/search', {
@@ -293,11 +297,21 @@ export async function syncApollo(db: ReturnType<typeof adminDb>, opts: { startPa
       const { error } = await db.from('leads').upsert(group, { onConflict: 'apollo_id' })
       if (error) { errors += group.length; firstError ??= error.message } else imported += group.length
     }
+    for (const c of contacts) {
+      if (!c.email) continue
+      const listed = optedOut.has(canonicalEmail(c.email))
+      if (c.email_unsubscribed === true && !listed) {
+        await suppress(c.email, 'unsubscribed in Apollo', { db, apollo: false }); optedOut.add(canonicalEmail(c.email)); optOut.fromApollo++
+      } else if (listed && c.email_unsubscribed === false) {
+        const r = await suppress(c.email, 'on the do-not-email list', { db })
+        if (r.apollo === 'done') optOut.toApollo++; else optOut.problems.push(`${c.email}: ${r.apollo}`)
+      }
+    }
     page++
   }
   // Newest contacts come first, so even a partial run picks up everything recent.
   const complete = page > totalPages
-  return { ok: true as const, imported, unchanged, total, errors, firstError, complete, nextPage: complete ? null : page, totalPages }
+  return { ok: true as const, imported, unchanged, total, errors, firstError, complete, nextPage: complete ? null : page, totalPages, optOut }
 }
 
 // ── Apollo → Revscale attribution ────────────────────────────────────────────

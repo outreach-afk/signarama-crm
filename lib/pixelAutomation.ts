@@ -7,7 +7,7 @@
 import { followUp, groupTouches, type TouchLike } from '@/lib/cadence'
 import { stepTemplate } from '@/lib/templates'
 import { inBusinessHours } from '@/lib/intake'
-import { getGmailToken, loadSignature, sendGmail } from '@/lib/sendEmail'
+import { DoNotEmailError, getGmailToken, loadSignature, sendGmail } from '@/lib/sendEmail'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = any
@@ -63,7 +63,7 @@ export async function processPixelEmails(db: Db, now = Date.now(), dry = false) 
   for (const l of (leads || []) as Row[]) {
     const tags: string[] = l.tags || []
     const mine = by.get(l.id) || []
-    if (!VALID.test(String(l.email).trim())) continue
+    if (!VALID.test(String(l.email).trim()) || /@(gdm\.)?signarama/i.test(l.email)) continue // never our own team
     if (tags.some(t => ['email_replied', 'do_not_email', 'email_bad'].includes(t)) || tags.includes('rs:replied') || tags.some(t => /^sentiment:(negative|not_interested|unsubscribe)/.test(t))) continue
     if (mine.some(a => a.type === 'call' || a.type === 'sms')) continue // a person is working it
     const f = followUp(l as never, mine, now)
@@ -99,6 +99,10 @@ export async function processPixelEmails(db: Db, now = Date.now(), dry = false) 
       await db.from('activities').insert({ lead_id: l.id, type: 'email', outcome: 'auto', body: `Automatic email to ${to} — "${m.subject}" (${f.label}): ${m.body.slice(0, 160)}` })
       res.sent++
     } catch (e) {
+      if (e instanceof DoNotEmailError) { // on the list but not tagged yet
+        await db.from('leads').update({ tags: [...(l.tags || []), 'do_not_email'] }).eq('id', l.id)
+        res.skipped++; continue
+      }
       res.failed++
       res.firstError ??= (e as Error).message
       if (res.failed >= 3) break // Gmail trouble: stop, try again next hour

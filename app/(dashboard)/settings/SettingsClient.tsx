@@ -120,6 +120,9 @@ export default function SettingsClient() {
       <Section title="After a lead is quoted">
         <QuoteAutomationForm />
       </Section>
+      <Section title="Do not email list">
+        <DoNotEmailForm />
+      </Section>
       <Section title="Website visitor emails (automatic)">
         <PixelAutomationForm />
       </Section>
@@ -621,6 +624,38 @@ function PixelAutomationForm() {
         <button onClick={save} disabled={!draft} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: 'var(--primary)', color: '#fff', fontWeight: 600, cursor: draft ? 'pointer' : 'default', opacity: draft ? 1 : 0.5 }}>Save</button>
         {msg && <span style={{ fontSize: 12.5 }}>{msg}</span>}
       </div>
+    </div>
+  )
+}
+
+function DoNotEmailForm() {
+  const qc = useQueryClient()
+  const { data } = useQuery({ queryKey: ['do-not-email'], queryFn: async () => (await (await fetch('/api/suppress')).json()) as { list?: { email: string; reason: string; at: string }[]; error?: string } })
+  const [email, setEmail] = useState('')
+  const [msg, setMsg] = useState('')
+  async function add(e: React.FormEvent) {
+    e.preventDefault(); setMsg('Adding…')
+    const r = await fetch('/api/suppress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) })
+    const d = await r.json().catch(() => ({}))
+    setMsg(!r.ok ? `✗ ${d.error || 'Failed'}` : ['none', 'done'].includes(d.apollo) ? `✓ ${d.email} will not be emailed again` : `✓ Blocked in the CRM. Apollo said: ${d.apollo}. Unsubscribe them there too.`)
+    if (r.ok) { setEmail(''); qc.invalidateQueries({ queryKey: ['do-not-email'] }) }
+  }
+  const list = [...(data?.list || [])].sort((a, b) => b.at.localeCompare(a.at))
+  return (
+    <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+      <p style={{ marginBottom: 12, maxWidth: 680 }}>
+        The CRM refuses to email anyone on this list. People are added when they click Unsubscribe, reply asking to stop, or unsubscribe in Apollo. Got a request by phone or in another inbox? Add the address here.
+      </p>
+      <form onSubmit={add} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+        <input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="name@example.com" aria-label="Email address to block"
+          style={{ flex: '1 1 240px', maxWidth: 340, padding: '8px 10px', background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 7, color: 'var(--text)', fontSize: 13 }} />
+        <button style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: 'var(--primary)', color: '#fff', fontWeight: 600, cursor: 'pointer' }}>Never email this address</button>
+      </form>
+      {msg && <p role="status" style={{ marginBottom: 10 }}>{msg}</p>}
+      {data?.error && <p style={{ color: 'var(--danger)' }}>{data.error}</p>}
+      <details><summary style={{ cursor: 'pointer', color: 'var(--text)' }}>{list.length} address{list.length === 1 ? '' : 'es'} on the list</summary>
+        <ul style={{ margin: '8px 0 0', paddingLeft: 18, maxHeight: 260, overflowY: 'auto' }}>{list.map(x => <li key={x.email}><b style={{ color: 'var(--text)', fontWeight: 600 }}>{x.email}</b> · {x.at.slice(0, 10)} · {x.reason}</li>)}</ul>
+      </details>
     </div>
   )
 }

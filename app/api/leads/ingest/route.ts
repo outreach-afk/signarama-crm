@@ -3,6 +3,7 @@ import { processQuoted } from '@/lib/quoteAutomation'
 import { dailyCheck } from '@/lib/pipelineCheck'
 import { processPixelEmails } from '@/lib/pixelAutomation'
 import { processInbox } from '@/lib/inbox'
+import { listSuppressed, suppress } from '@/lib/suppression'
 import { processArrivals, refreshIntake, loadSettings, sendPendingWelcomes } from '@/lib/intake'
 import { adminDb, dedupeWarm, ingestRevscale, normalizeRevscale, reconcileApollo, revscaleStatus, syncApollo } from '@/lib/sync'
 
@@ -52,7 +53,17 @@ export async function POST(req: NextRequest) {
     }
     // Daily pipeline check. Returns { check: null } when it already ran today (pass force: true to re-run).
     if (body.action === 'inbox') {
-      return NextResponse.json({ inbox: await processInbox(db) })
+      return NextResponse.json({ inbox: await processInbox(db, { rescanDays: Number(body.rescanDays) || undefined, pageToken: body.pageToken }) })
+    }
+    // Add addresses to the do-not-email list by hand, and copy over leads tagged before the list existed.
+    if (body.action === 'suppress') {
+      const results = []
+      for (const e of (body.emails || []).slice(0, 50)) results.push(await suppress(String(e), String(body.reason || 'added by hand'), { db }))
+      if (body.fromTags) {
+        const { data } = await db.from('leads').select('email').contains('tags', ['do_not_email']).not('email', 'is', null).limit(500)
+        for (const l of data || []) results.push(await suppress(l.email, 'asked to stop (tagged earlier)', { db }))
+      }
+      return NextResponse.json({ results, total: (await listSuppressed(db)).length })
     }
     if (body.action === 'pixel') {
       return NextResponse.json({ pixel: await processPixelEmails(db, Date.now(), body.dry === true) })
@@ -82,7 +93,9 @@ export async function POST(req: NextRequest) {
     const quoted = await processQuoted(db).catch(e => ({ error: String(e) }))
     // Inbox first, so a lead who just replied never gets the next automatic email.
     const inbox = await processInbox(db).catch(e => ({ error: String(e), newReplies: [] }))
-    const pixel = await processPixelEmails(db).catch(e => ({ error: String(e) }))
+    // No automatic email leaves unless every reply was read first: an unread opt-out must never be followed by another email.
+    const inboxClear = !inbox.error && !('remaining' in inbox && inbox.remaining > 0)
+    const pixel = inboxClear ? await processPixelEmails(db).catch(e => ({ error: String(e) })) : { held: 'inbox not fully read' }
     const check = await dailyCheck(db).catch(e => ({ error: String(e) }))
     const { intakes, ...rest } = result
     return NextResponse.json({ imported: result.inserted + result.updated, ...rest, intakesReceived: intakes.size, intake, quoted, inbox, pixel, apollo, check })

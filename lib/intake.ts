@@ -160,6 +160,7 @@ export async function sendPendingWelcomes(db: Db) {
   const { routing } = await loadSettings(db)
   for (const lead of data) {
     const tags = (lead.tags || []).filter((t: string) => t !== 'welcome_pending')
+    if (tags.includes('do_not_email')) { await db.from('leads').update({ tags: [...tags, 'welcome_skipped'] }).eq('id', lead.id); continue }
     // Too old by now (e.g. queued on Saturday night): a "thanks, we'll call shortly" text would read oddly.
     if (Date.now() - new Date(lead.created_at).getTime() > 48 * 3600_000) {
       await db.from('leads').update({ tags: [...tags, 'welcome_skipped'] }).eq('id', lead.id); continue

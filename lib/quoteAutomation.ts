@@ -83,6 +83,7 @@ export async function processQuoted(db: Db, now = Date.now()) {
     .eq('stage', 'quoted').limit(500)
   const todo = (leads || []).filter(l => {
     const t: string[] = l.tags || []
+    if (t.includes('do_not_email')) return false // asked us to stop: no sequence and no automatic text
     const needApollo = cfg.apolloEnabled && cfg.sequenceId && cfg.mailboxId && l.email && !t.some(x => x.startsWith('quote_seq'))
     const needSms = cfg.smsEnabled && !t.some(x => x.startsWith('quote_sms'))
     return needApollo || needSms

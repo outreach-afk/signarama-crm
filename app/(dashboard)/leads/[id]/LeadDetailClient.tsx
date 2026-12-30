@@ -146,6 +146,19 @@ export default function LeadDetailClient() {
     qc.invalidateQueries({ queryKey: ['lead', id] })
   }
 
+  const doNotEmail = !!lead?.tags?.includes('do_not_email')
+  const [stopMsg, setStopMsg] = useState('')
+  const [stopAsk, setStopAsk] = useState(false)
+  async function stopEmails() {
+    if (!lead?.email) return
+    setStopMsg('Removing…')
+    const r = await fetch('/api/suppress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: lead.email }) })
+    const d = await r.json().catch(() => ({}))
+    setStopAsk(false)
+    setStopMsg(!r.ok ? `✗ ${d.error || 'Failed'}` : ['none', 'done'].includes(d.apollo) ? '' : `Blocked in the CRM, but Apollo said: ${d.apollo}. Unsubscribe them in Apollo too.`)
+    qc.invalidateQueries({ queryKey: ['lead', id] }); qc.invalidateQueries({ queryKey: ['activities', id] }); qc.invalidateQueries({ queryKey: ['leads'] })
+  }
+
   const [enriching, setEnriching] = useState(false)
   const [enrichMsg, setEnrichMsg] = useState('')
   async function enrich() {
@@ -301,7 +314,7 @@ export default function LeadDetailClient() {
       {/* Action Bar */}
       <div className="edit-only" style={{ display: 'flex', gap: 10, marginBottom: 28 }}>
         {[
-          { icon: '✉️', label: 'Email', color: '#3B82F6', action: () => openModal('email'), off: false },
+          { icon: '✉️', label: 'Email', color: '#3B82F6', action: () => openModal('email'), off: doNotEmail && 'They asked not to be emailed' },
           { icon: '📞', label: 'Call', color: '#10B981', action: () => { if (lead.phone) window.location.href = `tel:${lead.phone}` }, off: !lead.phone && 'No phone number on this lead' },
           { icon: '💬', label: 'SMS', color: '#8B5CF6', action: () => openModal('sms'), off: false },
           { icon: '📝', label: 'Note', color: '#F59E0B', action: () => openModal('note'), off: false },
@@ -313,7 +326,18 @@ export default function LeadDetailClient() {
             <span>{icon}</span> {label}
           </button>
         ))}
+        {lead.email && !doNotEmail && (
+          <button onClick={() => (stopAsk ? stopEmails() : setStopAsk(true))} title="They asked us to stop: blocks every email from the CRM and unsubscribes them in Apollo"
+            style={{ marginLeft: 'auto', padding: '9px 16px', background: stopAsk ? '#EF4444' : 'var(--surface)', border: '1px solid rgba(239,68,68,0.4)', borderRadius: 9, color: stopAsk ? '#fff' : '#F87171', cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>
+            {stopAsk ? 'Yes, never email them again' : 'Do not email'}
+          </button>
+        )}
       </div>
+      {(doNotEmail || stopMsg) && (
+        <div role="status" style={{ margin: '-12px 0 24px', padding: '10px 14px', borderRadius: 9, fontSize: 13, background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.35)', color: '#F87171' }}>
+          {doNotEmail && <b>Do not email. They asked us to stop; the CRM refuses to send to this address. </b>}{stopMsg}
+        </div>
+      )}
 
       {/* Before you call: what they asked for, how big it is, who decides, what to ask */}
       {intakeNote && (() => {

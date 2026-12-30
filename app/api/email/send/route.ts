@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { getGmailToken, loadSignature, sendGmail } from '@/lib/sendEmail'
+import { DoNotEmailError, getGmailToken, loadSignature, sendGmail } from '@/lib/sendEmail'
 
 export async function POST(req: NextRequest) {
   try {
@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
     const sig = await loadSignature(supabase)
 
     try { await sendGmail(token, sig, to, subject || 'Follow up', body) }
-    catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 502 }) }
+    catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: e instanceof DoNotEmailError ? 409 : 502 }) }
 
     // Log activity
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

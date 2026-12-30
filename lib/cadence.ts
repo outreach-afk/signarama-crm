@@ -80,7 +80,7 @@ export const FRESH_DAYS = 30 // an untouched lead older than this is backlog, no
 export type TouchLike = { lead_id: string; type: string; created_at: string; outcome?: string | null }
 export type LeadLike = {
   id: string; created_at: string; stage: string; source: string
-  source_subtype?: string | null; next_step?: string | null; next_step_due?: string | null
+  source_subtype?: string | null; next_step?: string | null; next_step_due?: string | null; tags?: string[] | null
 }
 
 export type FollowUp = {
@@ -143,7 +143,8 @@ export function followUp(l: LeadLike, acts: TouchLike[], now = Date.now()): Foll
   const last: FollowUp['last'] = {}
   for (const a of mine) last[a.type as TouchType] = a.created_at
   const lastTouchAt = mine.length ? mine[mine.length - 1].created_at : null
-  if (!cadence) return null
+  // Asked us to stop and nothing is being quoted: no more follow-up steps for anyone.
+  if (!cadence || (l.tags?.includes('do_not_email') && l.stage === 'new')) return null
 
   const base = { cadence, touches: mine.length, last, lastTouchAt }
   const created = new Date(l.created_at).getTime()
