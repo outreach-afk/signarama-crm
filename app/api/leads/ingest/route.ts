@@ -3,7 +3,7 @@ import { processQuoted } from '@/lib/quoteAutomation'
 import { dailyCheck } from '@/lib/pipelineCheck'
 import { processPixelEmails } from '@/lib/pixelAutomation'
 import { processInbox } from '@/lib/inbox'
-import { listSuppressed, suppress } from '@/lib/suppression'
+import { isSuppressed, leadsForEmail, listSuppressed, suppress } from '@/lib/suppression'
 import { processArrivals, refreshIntake, loadSettings, sendPendingWelcomes } from '@/lib/intake'
 import { adminDb, dedupeWarm, ingestRevscale, normalizeRevscale, reconcileApollo, revscaleStatus, syncApollo } from '@/lib/sync'
 
@@ -64,6 +64,12 @@ export async function POST(req: NextRequest) {
         for (const l of data || []) results.push(await suppress(l.email, 'asked to stop (tagged earlier)', { db }))
       }
       return NextResponse.json({ results, total: (await listSuppressed(db)).length })
+    }
+    // Everything the CRM holds about one address (read-only).
+    if (body.action === 'lookup') {
+      const leads = await leadsForEmail(db, String(body.email || ''), 'id, email, stage, source, source_subtype, tags, created_at, updated_at, revscale_id')
+      const { data: acts } = await db.from('activities').select('lead_id, type, outcome, body, created_at').ilike('body', `%${String(body.email || '').replace(/[%_\\]/g, '')}%`).order('created_at').limit(30)
+      return NextResponse.json({ blocked: await isSuppressed(String(body.email || ''), db), leads, acts })
     }
     if (body.action === 'pixel') {
       return NextResponse.json({ pixel: await processPixelEmails(db, Date.now(), body.dry === true) })

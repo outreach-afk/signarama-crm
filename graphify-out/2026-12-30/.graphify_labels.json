@@ -1,0 +1,23 @@
+{
+  "6": "PipelineClient.tsx",
+  "7": "ReportsClient.tsx",
+  "8": "gmail.ts",
+  "9": "compilerOptions",
+  "11": "devDependencies",
+  "13": "createClient",
+  "14": "scripts",
+  "15": "Props",
+  "16": "tailwindcss",
+  "17": "README.md",
+  "18": "AGENTS.md",
+  "19": "fullName",
+  "20": "next",
+  "21": "TodayClient.tsx",
+  "25": "sync.ts",
+  "27": "vercel.json",
+  "28": "@supabase/supabase-js",
+  "32": "CLAUDE.md",
+  "36": "@supabase/ssr",
+  "44": "ReportsClient",
+  "51": "@radix-ui/react-dialog@^1.3.1"
+}

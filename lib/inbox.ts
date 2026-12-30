@@ -19,7 +19,7 @@ const SEEN_KEY = 'inbox_seen'
 export const STOP_TAGS = ['email_replied', 'do_not_email', 'email_bad']
 
 const AUTO_SUBJECT = /out of (the )?office|automatic reply|auto[- ]?reply|autoreply|away from|on vacation|on leave|abwesen|ausente|fuera de la oficina/i
-const OPT_OUT = /unsubscribe|\b(remove|delete) (me|us)\b|\b(remove|delete) (my|our|this)\b.{0,25}\b(e-?mail|address|name|contact|info)|\b(remove|delete)\b[^.?\n]{0,60}\b(from|off)\b[^.?\n]{0,30}\blist\b|take (me|us|my)\b[^.\n]{0,30}\boff\b|(stop|quit|cease) (all )?(e-?mail|sending|contacting|messag|writing|spam)|(do not|don'?t|never) (e-?mail|contact|message|write) (me|us|this|again)|(do not|don'?t|never|stop) send(ing)? (me |us )?(any )?(more |further )?(e-?mails?|messages?|these|this)|not interested(?! in (the|that|a|this)\b)|opt(ed|ing)?[- ]?(me )?out|no longer (wish|want) to (receive|get|hear)/i
+const OPT_OUT = /unsubscribe|\b(remove|delete) (me|us)\b|\b(remove|delete) (my|our|this)\b.{0,25}\b(e-?mail|address|name|contact|info)|\b(remove|delete)\b[^?\n]{0,60}\b(from|off)\b[^.?\n]{0,30}\blist\b|take (me|us|my)\b[^.\n]{0,30}\boff\b|(stop|quit|cease) (all )?(e-?mail|sending|contacting|messag|writing|spam)|(do not|don'?t|never) (e-?mail|contact|message|write) (me|us|this|again)|(do not|don'?t|never|stop) send(ing)? (me |us )?(any )?(more |further )?(e-?mails?|messages?|these|this)|not interested(?! in (the|that|a|this)\b)|opt(ed|ing)?[- ]?(me )?out|no longer (wish|want) to (receive|get|hear)/i
 /** Short answers that mean "stop" only when they are the whole start of the reply. */
 const SHORT_NO = /^\W*(stop|not now|no|no,? thank(s| you))\b\W*(\n|$)/i
 /** Angry or legal wording: removed like any opt-out, and also flagged to a person. */
